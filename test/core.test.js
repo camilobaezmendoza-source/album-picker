@@ -64,6 +64,15 @@ test('applyMark is harmless if the album was already ticked elsewhere', () => {
   assert.equal(Core.applyMark(SAMPLE, a.key, null), SAMPLE);
 });
 
+test('applyMark can untick an album, touching only that line', () => {
+  const a = Core.parse(SAMPLE).albums[1]; // Pink Moon, heard
+  const out = Core.applyMark(SAMPLE, a.key, null, false);
+  const d = diffLines(SAMPLE, out);
+  assert.deepEqual(d, [['- [x] 1972 — Nick Drake – Pink Moon', '- [ ] 1972 — Nick Drake – Pink Moon']]);
+  assert.equal(Core.applyMark(out, a.key, null, false), out); // unticking twice is harmless
+  assert.equal(Core.parse(out).now, 'nothing yet');           // Now listening is left alone
+});
+
 test('applyMark throws if the album is gone', () => {
   assert.throws(() => Core.applyMark(SAMPLE, '- [ ] 1999 — Nobody – Nothing', null), /no longer/);
 });

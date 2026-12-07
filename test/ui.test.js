@@ -31,6 +31,7 @@ class El {
 }
 
 function makeBrowser(fetchImpl) {
+  const ctl = { confirm: true, asked: [], timers: [] };
   const byId = { app: new El('main'), nav: new El('nav'), signout: new El('button') };
   const tabs = ['pick', 'status'].map((t) => { const b = new El('button'); b.dataset.tab = t; return b; });
   const store = new Map();
@@ -41,7 +42,7 @@ function makeBrowser(fetchImpl) {
     querySelectorAll: (sel) => (sel === '[data-tab]' ? tabs : []),
   };
   const sandbox = {
-    document, console, setImmediate, Core, confirm: () => true,
+    document, console, setImmediate, setTimeout: (f) => ctl.timers.push(f), Core, confirm: (m) => { ctl.asked.push(m); return ctl.confirm; },
     localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) },
   };
   sandbox.window = sandbox;
@@ -50,7 +51,7 @@ function makeBrowser(fetchImpl) {
   sandbox.Core = { ...Core, RepoFile: class extends Orig { constructor(o) { super({ ...o, fetchImpl }); } } };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8'), sandbox);
-  return { app: byId.app, nav: byId.nav, tabs, store, signout: byId.signout };
+  return { app: byId.app, nav: byId.nav, tabs, store, signout: byId.signout, ctl };
 }
 
 const SAMPLE = [
@@ -158,4 +159,80 @@ test('sign out clears the token and returns to setup', async () => {
   assert.equal(b.store.get('ap_token'), undefined);
   assert.equal(b.nav.hidden, true);
   assert.match(b.app.textContent, /First-time setup/);
+});
+
+async function connectedOnStatus(s) {
+  const b = makeBrowser(s.fetch);
+  const [repo, token] = b.app.find((e) => e.tag === 'input');
+  repo.value = 'me/list'; token.value = 'tok';
+  await b.app.button('Connect').click();
+  await b.tabs[1].click(); await tick();
+  return b;
+}
+const row = (b, text) => b.app.find((e) => e.tag === 'li' && e.textContent.includes(text))[0];
+
+test('tapping an unheard album ticks it after confirming, and commits', async () => {
+  const s = server();
+  const b = await connectedOnStatus(s);
+  await row(b, 'Déjà Vu').click(); await tick();
+  assert.match(b.ctl.asked[0], /Mark as heard\?[\s\S]*Déjà Vu/);
+  assert.deepEqual(s.commits, ['Already heard: Crosby, Stills, Nash & Young – Déjà Vu (1970)']);
+  assert.match(s.text, /- \[x\] 1970/);
+  assert.match(b.app.textContent, /2 \/ 2 heard \(100%\)/);
+  assert.ok(row(b, 'Déjà Vu').classList.contains('heard'));
+});
+
+test('tapping a heard album unticks it', async () => {
+  const s = server();
+  const b = await connectedOnStatus(s);
+  await row(b, 'Pink Moon').click(); await tick();
+  assert.match(b.ctl.asked[0], /Mark as NOT heard/);
+  assert.deepEqual(s.commits, ['Unmarked: Nick Drake – Pink Moon (1972)']);
+  assert.match(s.text, /- \[ \] 1972/);
+  assert.match(b.app.textContent, /0 \/ 2 heard \(0%\)/);
+});
+
+test('cancelling the confirmation changes nothing', async () => {
+  const s = server();
+  const b = await connectedOnStatus(s);
+  b.ctl.confirm = false;
+  await row(b, 'Pink Moon').click(); await tick();
+  assert.equal(s.commits.length, 0);
+  assert.match(s.text, /- \[x\] 1972/);
+});
+
+test('the search box keeps its text after a tap', async () => {
+  const s = server();
+  const b = await connectedOnStatus(s);
+  const search = b.app.find((e) => e.tag === 'input' && e.attrs.type === 'search')[0];
+  search.value = 'drake';
+  for (const f of search.listeners.input) f({});
+  await row(b, 'Pink Moon').click(); await tick();
+  const search2 = b.app.find((e) => e.tag === 'input' && e.attrs.type === 'search')[0];
+  assert.equal(search2.value, 'drake');
+  assert.ok(row(b, 'Déjà Vu').classList.contains('hidden'));
+  assert.ok(!row(b, 'Pink Moon').classList.contains('hidden'));
+});
+
+test('a failed save shows an error and leaves the list as it was', async () => {
+  // reads work, every write is rejected
+  const reads = server();
+  const b = makeBrowser(async (u, o = {}) => (o.method ? { ok: false, status: 403, json: async () => ({}) } : reads.fetch(u, o)));
+  const [repo, token] = b.app.find((e) => e.tag === 'input');
+  repo.value = 'me/list'; token.value = 'tok';
+  await b.app.button('Connect').click();
+  await b.tabs[1].click(); await tick();
+  await row(b, 'Déjà Vu').click(); await tick();
+  assert.match(b.app.textContent, /not allowed to do that/);
+  assert.ok(!row(b, 'Déjà Vu').classList.contains('heard'));
+  assert.equal(reads.text, SAMPLE);
+});
+
+test('the confirmation toast disappears by itself', async () => {
+  const s = server();
+  const b = await connectedOnStatus(s);
+  await row(b, 'Déjà Vu').click(); await tick();
+  assert.match(b.app.textContent, /✓ Marked as heard/);
+  for (const f of b.ctl.timers) await f();
+  assert.doesNotMatch(b.app.textContent, /✓ Marked as heard/);
 });

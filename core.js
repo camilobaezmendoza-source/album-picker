@@ -36,12 +36,13 @@
     return `${a.artist} – ${a.title} (${a.year})`;
   }
 
-  // Returns new file text with the album ticked (and "Now listening" set, if given).
-  function applyMark(text, key, nowLabel) {
+  // Returns new file text with the album ticked (heard = true) or unticked (heard = false),
+  // and "Now listening" set, if given.
+  function applyMark(text, key, nowLabel, heard = true) {
     const lines = text.split('\n');
     const i = lines.findIndex((l) => l.replace(UNCHECKED, '- [ ]').replace(/\r$/, '') === key);
     if (i === -1) throw new Error('That album is no longer in the checklist file.');
-    lines[i] = lines[i].replace(UNCHECKED, '- [x]');
+    lines[i] = lines[i].replace(UNCHECKED, heard ? '- [x]' : '- [ ]');
     if (nowLabel) {
       const j = lines.findIndex((l) => l.startsWith(NOW_PREFIX));
       if (j !== -1) lines[j] = NOW_PREFIX + nowLabel;

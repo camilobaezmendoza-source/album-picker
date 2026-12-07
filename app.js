@@ -12,6 +12,8 @@
     step: 'listen',    // 'listen' | 'heard' (which question we're on)
     skipped: new Set(),
     busy: false,
+    search: '',        // Status tab filters, kept across re-renders
+    onlyHeard: false,
     message: null,     // { kind: 'ok' | 'error', text }
   };
 
@@ -55,7 +57,7 @@
     nav.hidden = !state.file;
     if (!state.file) return renderSetup();
     document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === state.tab));
-    if (state.message) app.append(h('div', { class: state.message.kind }, state.message.text));
+    if (state.message) app.append(h('div', { class: state.message.kind + (state.tab === 'status' ? ' toast' : '') }, state.message.text));
     if (!state.data) return state.message ? null : app.append(h('p', { class: 'muted' }, 'Loading…'));
     if (state.tab === 'pick') renderPick();
     else renderStatus();
@@ -195,7 +197,7 @@
 
     const blocks = [...sections].map(([name, items]) => {
       const done = items.filter((a) => a.heard).length;
-      const lis = items.map((a) => h('li', { class: a.heard ? 'heard' : '' },
+      const lis = items.map((a) => h('li', { class: (a.heard ? 'heard' : '') + ' tap', role: 'checkbox', 'aria-checked': String(a.heard), onclick: () => toggleAlbum(a) },
         h('span', { class: 'box' }, a.heard ? '✓' : ''), `${a.year} `, h('b', {}, a.artist), ` – ${a.title}`,
         a.isNew ? ' ' : '', a.isNew ? h('span', { class: 'badge' }, 'new') : null));
       return { el: h('section', {}, h('h2', {}, name), bar(done, items.length), h('span', { class: 'muted' }, `${done} / ${items.length} (${pct(done, items.length)}%)`), h('ul', {}, lis)), lis };
@@ -213,8 +215,11 @@
         b.el.classList.toggle('hidden', shown === 0);
       }
     }
-    search.addEventListener('input', filter);
-    only.addEventListener('change', filter);
+    search.addEventListener('input', () => { state.search = search.value; filter(); });
+    only.addEventListener('change', () => { state.onlyHeard = only.checked; filter(); });
+    search.value = state.search;
+    only.checked = state.onlyHeard;
+    filter();
 
     app.append(
       h('div', { class: 'card' }, '🎧 ', h('b', {}, 'Now listening: '), now),
@@ -224,6 +229,25 @@
       h('label', {}, 'Search'), search,
       h('label', {}, only, ' Show only heard albums'),
       ...blocks.map((b) => b.el));
+  }
+
+  // Re-render without jumping back to the top of a long list.
+  function renderKeepScroll() {
+    const y = typeof window.scrollY === 'number' ? window.scrollY : null;
+    render();
+    if (y !== null && typeof window.scrollTo === 'function') window.scrollTo(0, y);
+  }
+
+  async function toggleAlbum(a) {
+    if (state.busy) return;
+    const heard = !a.heard;
+    const name = Core.label(a);
+    if (!confirm(heard ? `Mark as heard?\n\n${name}` : `Mark as NOT heard?\n\n${name}`)) return;
+    const ok = await save([a.key, null, heard], `${heard ? 'Already heard' : 'Unmarked'}: ${name}`);
+    const msg = ok ? { kind: 'ok', text: `✓ ${heard ? 'Marked as heard' : 'Marked as not heard'}: ${name}` } : state.message;
+    state.message = msg;
+    renderKeepScroll();
+    if (ok) setTimeout(() => { if (state.message === msg) { state.message = null; renderKeepScroll(); } }, 3000);
   }
 
   async function refresh() {
