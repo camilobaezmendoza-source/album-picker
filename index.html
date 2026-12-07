@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#1db954">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Albums">
+  <title>1001 Albums</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>🎵 1001 Albums</h1>
+    <nav id="nav" hidden>
+      <button data-tab="pick" class="tab active">Pick</button>
+      <button data-tab="status" class="tab">Status</button>
+      <button id="signout" class="tab quiet">Sign out</button>
+    </nav>
+  </header>
+  <main id="app"></main>
+  <script src="core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
