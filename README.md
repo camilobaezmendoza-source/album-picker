@@ -1,6 +1,6 @@
 # album-picker
 
-A small web page for my private `1001_albums` checklist. It picks a random album I haven't heard,
+A small web page for my private album checklist. It picks a random album I haven't heard,
 marks albums as heard, and shows my progress. It works on phone and PC.
 
 This repo contains **only the page's code**. No album data and no secrets live here:

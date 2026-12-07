@@ -223,7 +223,7 @@
       h('div', { class: 'row' }, h('button', { class: 'alt', onclick: async () => { await refresh(); } }, '↻ Refresh')),
       h('label', {}, 'Search'), search,
       h('label', {}, only, ' Show only heard albums'),
-      blocks.map((b) => b.el));
+      ...blocks.map((b) => b.el));
   }
 
   async function refresh() {
